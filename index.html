@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Notebook + Solution Tools (PWA v8 — custom formulas)</title>
+<meta name="theme-color" content="#0ea5e9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root{ --bg:#f7f9fc; --card:#ffffff; --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#0ea5e9; --danger:#ef4444; --ok:#047857;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;}
+  header{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);padding:12px 16px;z-index:5;}
+  .wrap{max-width:1100px;margin:0 auto;padding:16px;}
+  h1{margin:0;font-size:18px}
+  .grid{display:grid;grid-template-columns:1.1fr .9fr;gap:16px}
+  @media (max-width:1000px){.grid{grid-template-columns:1fr}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.04);padding:14px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  label{display:block;font-size:13px;color:var(--muted);margin:4px 0}
+  input,textarea,select,button{font:inherit}
+  input[type=text],input[type=number],textarea,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  textarea{min-height:120px;resize:vertical}
+  table{width:100%;border-collapse:collapse}
+  th,td{border-bottom:1px dashed var(--line);padding:8px 6px;vertical-align:top}
+  th{text-align:left;color:var(--muted);font-weight:600}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  button{padding:9px 12px;border:1px solid var(--line);background:#fff;border-radius:10px;cursor:pointer}
+  .primary{border-color:#bae6fd;background:#e0f2fe}
+  .accent{border-color:#7dd3fc;background:#cffafe}
+  .note{color:var(--muted);font-size:13px}
+  .pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--muted);font-size:12px}
+  .result{display:flex;justify-content:space-between;align-items:center;border:1px dashed var(--line);padding:10px;border-radius:10px;margin-top:8px;gap:8px;flex-wrap:wrap}
+  .big{font-weight:800}
+  footer{padding:20px 16px;color:var(--muted)}
+  @media print{ header,.no-print{display:none!important}; body{background:#fff} .grid{grid-template-columns:1fr} }
+  .err{color:var(--danger);font-size:13px;display:none}
+  .ok{color:var(--ok);font-size:13px;display:none}
+  .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size:12px; color:#0a5a79}
+  .seg{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .seg > label{margin:0}
+  .tag{font-size:12px;color:#334155;background:#e2e8f0;border-radius:999px;padding:2px 8px}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap" style="display:flex;justify-content:space-between;align-items:center">
+    <h1>Lab Notebook</h1>
+    <span class="pill" id="saveStatus">Auto‑save: On</span>
+  </div>
+</header>
+<div class="wrap no-print" id="pwaHealth" style="padding:8px 16px;display:flex;gap:12px;align-items:center">
+  <span class="pill">PWA Health</span>
+  <span id="swStatus" class="note">SW: unknown</span>
+  <span id="installStatus" class="note">Install: not prompted</span>
+  <button id="installBtn" style="display:none">Install</button>
+  <span id="cacheStatus" class="note"></span>
+</div>
+
+
+<main class="wrap">
+  <div class="grid">
+    <!-- Left: Notebook -->
+    <section class="card">
+      <h2 style="margin:0 0 8px">Experiment Entry</h2>
+      <div class="row">
+        <div>
+          <label for="title">Title</label>
+          <input id="title" type="text" placeholder="e.g., Co–Ni–W plating on Cu">
+        </div>
+        <div>
+          <label for="datetime">Date &amp; Time</label>
+          <input id="datetime" type="text" placeholder="YYYY-MM-DD HH:mm (auto)">
+        </div>
+      </div>
+
+      <label for="description">Description of the Experiment</label>
+      <textarea id="description" placeholder="Objectives, steps, key conditions..."></textarea>
+
+      <label>Chemicals &amp; Reagents</label>
+      <table>
+        <thead><tr><th style="width:33%">Name</th><th style="width:27%">Formula</th><th style="width:22%">Amount</th><th class="no-print" style="width:40px"></th></tr></thead>
+        <tbody id="chemBody"></tbody>
+      </table>
+      <div class="bar no-print">
+        <button id="addRow" class="primary" type="button">+ Add reagent</button>
+        <button id="clearRows" type="button">Clear reagents</button>
+      </div>
+
+      <label for="observations">Observations</label>
+      <textarea id="observations" placeholder="Appearance, current/voltage, gas, precipitates, etc."></textarea>
+
+      <div class="bar no-print">
+        <button id="printPdf" class="accent" type="button">Export as PDF (System)</button>
+        <button id="printAlt" type="button">Export as PDF (Alt)</button>
+        <button id="downloadHtml" type="button">Download as .html</button>
+        <button id="downloadJson" type="button">Download as .json</button>
+        <button id="newEntry" type="button">New entry</button>
+      </div>
+      <p class="note">If printing fails in your browser, use “Alt” to open a clean print view. On iOS standalone PWAs, printing is blocked—open in Safari.</p>
+    </section>
+
+    <!-- Right: Solution Tools -->
+    <section class="card">
+      <h2 style="margin:0 8px 8px 0">Solution Tools</h2>
+
+      <div class="row">
+        <div>
+          <label for="mode">Mode</label>
+          <select id="mode">
+            <option value="molarity">Molarity (mass/volume/M)</option>
+            <option value="dilution">Dilution (C₁V₁ = C₂V₂)</option>
+          </select>
+        </div>
+        <div></div>
+      </div>
+
+      <!-- compound source selector -->
+      <div class="seg" style="margin:6px 0 0">
+        <label><input type="radio" name="compoundMode" value="library" checked> Library compound</label>
+        <label><input type="radio" name="compoundMode" value="custom"> Custom formula</label>
+        <span class="tag">new</span>
+      </div>
+
+      <div id="molarityBox">
+        <!-- LIBRARY PICKER -->
+        <div id="libPicker">
+          <div class="row">
+            <div>
+              <label for="salt">Select compound</label>
+              <select id="salt"></select>
+            </div>
+            <div>
+              <label>Formula weight (g/mol)</label>
+              <div id="mw" class="mono">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CUSTOM FORMULA -->
+        <div id="customBox" style="display:none; border:1px dashed var(--line);border-radius:10px;padding:10px;margin-top:8px">
+          <div class="row">
+            <div>
+              <label for="customName">Name (optional)</label>
+              <input id="customName" type="text" placeholder="e.g., custom compound">
+            </div>
+            <div>
+              <label for="customFormula">Chemical formula</label>
+              <input id="customFormula" type="text" placeholder="e.g., CuSO4·5H2O or (NH4)6Mo7O24·4H2O">
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label>Computed MW (g/mol)</label>
+              <div id="customMW" class="mono">—</div>
+            </div>
+            <div class="seg">
+              <label><input type="checkbox" id="overrideMW"> Override MW</label>
+              <input id="overrideMWVal" type="text" placeholder="e.g., 249.685" disabled>
+              <button id="addCustomToLib" type="button">Add to library</button>
+            </div>
+          </div>
+          <div id="customErr" class="err">Enter a valid chemical formula. Supports parentheses and hydrates with "·" or ".".</div>
+          <div id="customOk" class="ok">✔ Formula parsed.</div>
+        </div>
+
+        <div class="row" style="margin-top:8px">
+          <div>
+            <label for="compute">Compute</label>
+            <select id="compute">
+              <option value="mass">Mass (g)</option>
+              <option value="volume">Solution volume (mL)</option>
+              <option value="molarity">Molarity (mol/L)</option>
+            </select>
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <div class="note">Enter any two, I'll calculate the third.</div>
+          </div>
+        </div>
+
+        <div class="row3" style="margin-top:4px">
+          <div>
+            <label for="mass">Mass of compound (g)</label>
+            <input id="mass" type="text" placeholder="e.g., 5.00">
+          </div>
+          <div>
+            <label for="vol">Solution volume (mL)</label>
+            <input id="vol" type="text" placeholder="e.g., 250">
+          </div>
+          <div>
+            <label for="mol">Molarity (mol/L, M)</label>
+            <input id="mol" type="text" placeholder="e.g., 0.200">
+          </div>
+        </div>
+
+        <div class="result">
+          <div>
+            <div class="muted">Result</div>
+            <div id="calcOut" class="big">—</div>
+          </div>
+          <div style="text-align:right">
+            <div class="muted">Details</div>
+            <div id="calcMeta" class="mono">—</div>
+          </div>
+        </div>
+
+        <div id="calcErr" class="err">Please enter valid numbers (use "." for decimals). Provide any two of mass, volume, molarity.</div>
+        <div id="calcOk" class="ok">✔ Calculated.</div>
+
+        <div class="bar no-print" style="margin-top:10px">
+          <button id="addToReagents" type="button">Add to reagents</button>
+          <button id="clearCalc" type="button">Clear</button>
+        </div>
+      </div>
+
+      <div id="dilutionBox" style="display:none">
+        <div class="row">
+          <div>
+            <label for="d_compute">Compute</label>
+            <select id="d_compute">
+              <option value="V1">Aliquot volume V₁ (mL)</option>
+              <option value="C1">Stock concentration C₁ (M)</option>
+              <option value="V2">Final volume V₂ (mL)</option>
+              <option value="C2">Target concentration C₂ (M)</option>
+            </select>
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <div class="note">Provide the other three.</div>
+          </div>
+        </div>
+        <div class="row3">
+          <div>
+            <label for="C1">Stock C₁ (M)</label>
+            <input id="C1" type="text" placeholder="e.g., 1.00">
+          </div>
+          <div>
+            <label for="V1">Aliquot V₁ (mL)</label>
+            <input id="V1" type="text" placeholder="e.g., 20">
+          </div>
+          <div>
+            <label for="C2">Target C₂ (M)</label>
+            <input id="C2" type="text" placeholder="e.g., 0.10">
+          </div>
+        </div>
+        <div class="row" style="margin-top:4px">
+          <div>
+            <label for="V2">Final volume V₂ (mL)</label>
+            <input id="V2" type="text" placeholder="e.g., 200">
+          </div>
+          <div></div>
+        </div>
+
+        <div class="result">
+          <div>
+            <div class="muted">Result</div>
+            <div id="d_out" class="big">—</div>
+          </div>
+          <div style="text-align:right">
+            <div class="muted">Details</div>
+            <div id="d_meta" class="mono">—</div>
+          </div>
+        </div>
+        <div id="d_err" class="err">Please provide valid numbers and exactly three knowns.</div>
+        <div id="d_ok" class="ok">✔ Dilution computed.</div>
+
+        <div class="bar no-print" style="margin-top:10px">
+          <button id="d_addPlan" type="button">Add dilution plan to reagents</button>
+          <button id="d_clear" type="button">Clear</button>
+        </div>
+      </div>
+
+      <details style="margin-top:10px">
+        <summary class="note">Library contents & equations</summary>
+        <div class="note">
+          <p><b>Included compounds:</b> The preloaded library plus your own custom formulas. Supports parentheses and hydrates (e.g., CuSO4·5H2O, (NH4)6Mo7O24·4H2O).</p>
+          <p><b>Molarity equations:</b> n= m/MW; C=n/V; m=C·V·MW; V(mL)=1000·m/(MW·C); C= m/(MW·V<sub>L</sub>).</p>
+          <p><b>Dilution:</b> C₁V₁ = C₂V₂ (units: M and mL or any consistent volume units).</p>
+        </div>
+      </details>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap">
+  <div class="note">This app works offline (PWA). Your entries are stored locally via localStorage.</div>
+</footer>
+
+<script>
+// Register Service Worker for PWA
+
+// PWA Health & Install
+let deferredPrompt = null;
+const installBtn = document.getElementById('installBtn');
+const installStatus = document.getElementById('installStatus');
+const swStatus = document.getElementById('swStatus');
+const cacheStatus = document.getElementById('cacheStatus');
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  installStatus.textContent = 'Install: available';
+  installBtn.style.display = '';
+});
+
+installBtn?.addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  const choice = await deferredPrompt.userChoice;
+  installStatus.textContent = 'Install: ' + choice.outcome;
+  deferredPrompt = null;
+  installBtn.style.display = 'none';
+});
+
+if (navigator.serviceWorker) {
+  navigator.serviceWorker.getRegistrations().then(regs => {
+    swStatus.textContent = regs.length ? 'SW: registered' : 'SW: not registered';
+  });
+  if (window.caches) {
+    caches.keys().then(keys => { cacheStatus.textContent = 'Caches: ' + (keys.join(', ') || 'none'); });
+  }
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW registration failed', err));
+  });
+}
+
+(function(){
+  const $ = (s)=>document.querySelector(s);
+
+  // Date
+  const now = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  $('#datetime').value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+  // Reagents (no Notes column)
+  const chemBody = $('#chemBody');
+  function addRow(data={}){
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td><input type="text" value="'+(data.name||'')+'" placeholder="Compound name"></td>'
+                 + '<td><input type="text" value="'+(data.formula||'')+'" placeholder="Formula"></td>'
+                 + '<td><input type="text" value="'+(data.amount||'')+'" placeholder="e.g., 12.5 g"></td>'
+                 + '<td class="no-print"><button type="button" class="rm">✕</button></td>';
+    chemBody.appendChild(tr);
+  }
+  chemBody.addEventListener('click', (e)=>{
+    const b = e.target.closest('.rm');
+    if(b){ b.closest('tr').remove(); save(); }
+  });
+  $('#addRow').onclick = ()=>{ addRow(); save(); };
+  $('#clearRows').onclick = ()=>{ chemBody.innerHTML=''; save(); };
+
+  // Exporters
+  $('#printPdf').onclick = ()=>{ try{ window.print(); }catch(e){ alert('Print not available. Use Alt.'); } };
+  $('#printAlt').onclick = ()=>{
+    const w = window.open('','_blank'); if(!w){ alert('Popup blocked'); return; }
+    const s = state();
+    const rows = (s.reagents||[]).map(r=>`<tr><td>${h(r.name)}</td><td>${h(r.formula)}</td><td>${h(r.amount)}</td></tr>`).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${h(s.title||'Lab Entry')}</title>
+      <style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;color:#111;padding:16px}
+      table{width:100%;border-collapse:collapse}th,td{border:1px solid #ddd;padding:6px 8px}</style></head><body>
+      <h2>${h(s.title||'Lab Entry')}</h2><div><b>Date:</b> ${h(s.datetime||'')}</div>
+      <h3>Description</h3><div>${nl2br(h(s.description||''))}</div>
+      <h3>Chemicals & Reagents</h3><table><thead><tr><th>Name</th><th>Formula</th><th>Amount</th></tr></thead>
+      <tbody>${rows||'<tr><td colspan="3">—</td></tr>'}</tbody></table>
+      <h3>Observations</h3><div>${nl2br(h(s.observations||''))}</div>
+      <script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`;
+    w.document.open(); w.document.write(html); w.document.close();
+  };
+  $('#downloadHtml').onclick = ()=>{ download('lab-notebook.html','text/html',document.documentElement.outerHTML); };
+  $('#downloadJson').onclick = ()=>{ download('lab-notebook.json','application/json', JSON.stringify(state(),null,2)); };
+  $('#newEntry').onclick = ()=>{
+    if(!confirm('Clear all fields?')) return;
+    $('#title').value=''; $('#description').value=''; $('#observations').value=''; chemBody.innerHTML=''; addRow(); save();
+  };
+  function download(name,mime,content){
+    const blob=new Blob([content],{type:mime}); const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function h(str){ return String(str).replace(/[&<>\"']/g, s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s])); }
+  function nl2br(str){ return String(str).replace(/\\n/g,'<br>'); }
+
+  // Mode switch (molarity/dilution)
+  const modeSel = $('#mode');
+  const molarityBox = $('#molarityBox');
+  const dilutionBox = $('#dilutionBox');
+  modeSel.addEventListener('change', ()=>{
+    const m = modeSel.value;
+    molarityBox.style.display = (m==='molarity') ? '' : 'none';
+    dilutionBox.style.display = (m==='dilution') ? '' : 'none';
+    save();
+  });
+
+  // Library (preloaded)
+  const salts = [
+    { key:'Ni(NO3)2·6H2O', name:'Nickel(II) nitrate hexahydrate', formula:'Ni(NO3)2·6H2O', mw:290.79 },
+    { key:'Co(NO3)2·6H2O', name:'Cobalt(II) nitrate hexahydrate', formula:'Co(NO3)2·6H2O', mw:291.03 },
+    { key:'Cu(NO3)2·3H2O', name:'Copper(II) nitrate trihydrate', formula:'Cu(NO3)2·3H2O', mw:241.60 },
+    { key:'Fe(NO3)3·9H2O', name:'Iron(III) nitrate nonahydrate', formula:'Fe(NO3)3·9H2O', mw:404.00 },
+    { key:'NiSO4·6H2O', name:'Nickel(II) sulfate hexahydrate', formula:'NiSO4·6H2O', mw:262.84 },
+    { key:'CoSO4·7H2O', name:'Cobalt(II) sulfate heptahydrate', formula:'CoSO4·7H2O', mw:281.10 },
+    { key:'CuSO4·5H2O', name:'Copper(II) sulfate pentahydrate', formula:'CuSO4·5H2O', mw:249.68 },
+    { key:'MnSO4·H2O', name:'Manganese(II) sulfate monohydrate', formula:'MnSO4·H2O', mw:169.02 },
+    { key:'ZnSO4·7H2O', name:'Zinc(II) sulfate heptahydrate', formula:'ZnSO4·7H2O', mw:287.54 },
+    { key:'CrCl3·6H2O', name:'Chromium(III) chloride hexahydrate', formula:'CrCl3·6H2O', mw:266.45 },
+    { key:'NiCl2·6H2O', name:'Nickel(II) chloride hexahydrate', formula:'NiCl2·6H2O', mw:237.69 },
+    { key:'CoCl2·6H2O', name:'Cobalt(II) chloride hexahydrate', formula:'CoCl2·6H2O', mw:237.93 },
+    { key:'FeCl3·6H2O', name:'Iron(III) chloride hexahydrate', formula:'FeCl3·6H2O', mw:270.30 },
+    { key:'CuCl2·2H2O', name:'Copper(II) chloride dihydrate', formula:'CuCl2·2H2O', mw:170.48 },
+    { key:'Cu(CH3COO)2·H2O', name:'Copper(II) acetate monohydrate', formula:'Cu(CH3COO)2·H2O', mw:199.65 },
+    { key:'Na2WO4·2H2O', name:'Sodium tungstate dihydrate', formula:'Na2WO4·2H2O', mw:329.85 },
+    { key:'Na2MoO4·2H2O', name:'Sodium molybdate dihydrate', formula:'Na2MoO4·2H2O', mw:241.95 },
+    { key:'(NH4)6Mo7O24·4H2O', name:'Ammonium heptamolybdate tetrahydrate', formula:'(NH4)6Mo7O24·4H2O', mw:1235.86 },
+    { key:'Sr(NO3)2', name:'Strontium nitrate', formula:'Sr(NO3)2', mw:211.63 },
+    { key:'SrCl2·6H2O', name:'Strontium chloride hexahydrate', formula:'SrCl2·6H2O', mw:266.62 },
+    { key:'Sr(OH)2·8H2O', name:'Strontium hydroxide octahydrate', formula:'Sr(OH)2·8H2O', mw:265.76 },
+    { key:'MgCl2·6H2O', name:'Magnesium chloride hexahydrate', formula:'MgCl2·6H2O', mw:203.30 },
+    { key:'Mg(NO3)2·6H2O', name:'Magnesium nitrate hexahydrate', formula:'Mg(NO3)2·6H2O', mw:256.41 },
+    { key:'MgSO4·7H2O', name:'Magnesium sulfate heptahydrate', formula:'MgSO4·7H2O', mw:246.47 },
+    { key:'CaCl2·2H2O', name:'Calcium chloride dihydrate', formula:'CaCl2·2H2O', mw:147.02 },
+    { key:'Ca(NO3)2·4H2O', name:'Calcium nitrate tetrahydrate', formula:'Ca(NO3)2·4H2O', mw:236.15 },
+    { key:'Ca(OH)2', name:'Calcium hydroxide', formula:'Ca(OH)2', mw:74.09 },
+    { key:'KOH', name:'Potassium hydroxide', formula:'KOH', mw:56.11 },
+    { key:'NaOH', name:'Sodium hydroxide', formula:'NaOH', mw:40.00 },
+    { key:'Saccharin', name:'Saccharin (acid form)', formula:'C7H5NO3S', mw:183.18 },
+    { key:'HMTA', name:'Hexamethylenetetramine (HMTA)', formula:'C6H12N4', mw:140.19 },
+    { key:'Na3C6H5O7·2H2O', name:'Trisodium citrate dihydrate', formula:'Na3C6H5O7·2H2O', mw:294.10 },
+    { key:'Glycine', name:'Glycine', formula:'C2H5NO2', mw:75.07 },
+    { key:'CTAB', name:'Cetyltrimethylammonium bromide (CTAB)', formula:'C19H42BrN', mw:364.45 },
+    { key:'SDS', name:'Sodium dodecyl sulfate (SDS)', formula:'C12H25SO4Na', mw:288.38 }
+  ];
+
+  const saltSel = $('#salt');
+  function refreshSaltOptions(){
+    saltSel.innerHTML='';
+    salts.forEach(s=>{
+      const o=document.createElement('option');
+      o.value=s.key; o.textContent = s.name + '  ('+s.formula+')';
+      saltSel.appendChild(o);
+    });
+  }
+  refreshSaltOptions();
+  saltSel.value = 'Ni(NO3)2·6H2O';
+  function currentSalt(){ return salts.find(s=>s.key===saltSel.value)||salts[0]; }
+  function updateMW(){ $('#mw').textContent = (currentSalt().mw).toFixed(2); }
+  saltSel.addEventListener('change', ()=>{ updateMW(); compute(); });
+  updateMW();
+
+  // Compound mode switch
+  const modeRadios = document.getElementsByName('compoundMode');
+  const libPicker = $('#libPicker');
+  const customBox = $('#customBox');
+  function compoundMode(){ return [...modeRadios].find(r=>r.checked)?.value || 'library'; }
+  [...modeRadios].forEach(r=>r.addEventListener('change', ()=>{
+    const cm = compoundMode();
+    libPicker.style.display = (cm==='library')?'':'none';
+    customBox.style.display = (cm==='custom')?'':'none';
+    compute(); save();
+  }));
+
+  // Atomic weights (conventional values)
+  const AW = {
+    H:1.00794, He:4.002602, Li:6.941, Be:9.012182, B:10.811, C:12.011, N:14.0067, O:15.999, F:18.9984032, Ne:20.1797,
+    Na:22.98976928, Mg:24.305, Al:26.9815385, Si:28.0855, P:30.973762, S:32.065, Cl:35.453, Ar:39.948, K:39.0983, Ca:40.078,
+    Sc:44.955912, Ti:47.867, V:50.9415, Cr:51.9961, Mn:54.938045, Fe:55.845, Co:58.933195, Ni:58.6934, Cu:63.546, Zn:65.38,
+    Ga:69.723, Ge:72.64, As:74.9216, Se:78.96, Br:79.904, Kr:83.798, Rb:85.4678, Sr:87.62, Y:88.90585, Zr:91.224, Nb:92.90638,
+    Mo:95.95, Tc:98, Ru:101.07, Rh:102.9055, Pd:106.42, Ag:107.8682, Cd:112.411, In:114.818, Sn:118.71, Sb:121.76, Te:127.6,
+    I:126.90447, Xe:131.293, Cs:132.9054519, Ba:137.327, La:138.90547, Ce:140.116, Pr:140.90765, Nd:144.242, Sm:150.36,
+    Eu:151.964, Gd:157.25, Tb:158.92535, Dy:162.5, Ho:164.93032, Er:167.259, Tm:168.93421, Yb:173.054, Lu:174.9668, Hf:178.49,
+    Ta:180.94788, W:183.84, Re:186.207, Os:190.23, Ir:192.217, Pt:195.084, Au:196.966569, Hg:200.59, Tl:204.3833, Pb:207.2,
+    Bi:208.9804, Po:209, At:210, Rn:222, Fr:223, Ra:226, Ac:227, Th:232.03806, Pa:231.03588, U:238.02891
+  };
+
+  // Formula parser
+  function parseFormula(formula){
+    if(!formula || typeof formula !== 'string') throw new Error('Empty formula');
+    const parts = formula.replace(/\\s+/g,'').split(/[·\\.]/); // hydration splits
+    let total = 0;
+    for(let part of parts){
+      if(!part) continue;
+      let i = 0, coefStr='';
+      while(i<part.length && /[0-9]/.test(part[i])){ coefStr += part[i++]; }
+      const coef = coefStr ? parseInt(coefStr,10) : 1;
+      const rest = part.slice(i);
+      total += coef * parseSegment(rest);
+    }
+    return total;
+  }
+  function parseSegment(seg){
+    let i=0;
+    const stack=[{}];
+    function pushAtom(sym, count){
+      const top = stack[stack.length-1];
+      top[sym] = (top[sym]||0) + count;
+    }
+    while(i<seg.length){
+      const ch = seg[i];
+      if(ch === '('){
+        stack.push({}); i++;
+      }else if(ch === ')'){
+        i++;
+        let num='';
+        while(i<seg.length && /[0-9]/.test(seg[i])){ num += seg[i++]; }
+        const mult = num? parseInt(num,10) : 1;
+        const group = stack.pop();
+        const top = stack[stack.length-1];
+        for(const [sym, cnt] of Object.entries(group)){
+          top[sym] = (top[sym]||0) + cnt*mult;
+        }
+      }else if(/[A-Z]/.test(ch)){
+        let sym = ch; i++;
+        if(i<seg.length && /[a-z]/.test(seg[i])){ sym += seg[i++]; }
+        let num='';
+        while(i<seg.length && /[0-9]/.test(seg[i])){ num += seg[i++]; }
+        const cnt = num? parseInt(num,10) : 1;
+        if(!(sym in AW)) throw new Error('Unknown element: '+sym);
+        pushAtom(sym, cnt);
+      }else{
+        throw new Error('Unexpected character \"'+ch+'\" in '+seg);
+      }
+    }
+    const composition = stack.pop();
+    if(stack.length !== 0) throw new Error('Mismatched parentheses');
+    let mw = 0;
+    for(const [sym, cnt] of Object.entries(composition)){
+      mw += AW[sym] * cnt;
+    }
+    return mw;
+  }
+
+  // Custom formula UI
+  const customName = $('#customName');
+  const customFormula = $('#customFormula');
+  const customMW = $('#customMW');
+  const customErr = $('#customErr');
+  const customOk = $('#customOk');
+  const overrideMW = $('#overrideMW');
+  const overrideMWVal = $('#overrideMWVal');
+  const addCustomToLib = $('#addCustomToLib');
+
+  overrideMW.addEventListener('change', ()=>{
+    overrideMWVal.disabled = !overrideMW.checked;
+    compute();
+  });
+  customFormula.addEventListener('input', ()=>{ computeCustomMW(); compute(); });
+  overrideMWVal.addEventListener('input', ()=>{ computeCustomMW(); compute(); });
+
+  function computeCustomMW(){
+    customErr.style.display='none'; customOk.style.display='none';
+    const val = customFormula.value.trim();
+    if(!val){ customMW.textContent='—'; return null; }
+    try{
+      let mw = null;
+      if(overrideMW.checked){
+        const v = Number(overrideMWVal.value.trim());
+        if(isFinite(v) && v>0) mw=v; else throw new Error('Override MW must be a positive number');
+      }else{
+        mw = parseFormula(val);
+      }
+      customMW.textContent = mw.toFixed(3);
+      customOk.style.display='block';
+      return mw;
+    }catch(e){
+      customMW.textContent = '—';
+      customErr.textContent = e.message.includes('Unknown element') ? e.message + '. Add via override if needed.' : 'Invalid formula: '+e.message;
+      customErr.style.display='block';
+      return null;
+    }
+  }
+
+  addCustomToLib.addEventListener('click', ()=>{
+    const formula = customFormula.value.trim();
+    const mw = computeCustomMW();
+    if(!formula || mw==null){ customErr.style.display='block'; return; }
+    const key = formula;
+    const name = (customName.value.trim()||'Custom compound');
+    const existing = salts.find(s=>s.key===key);
+    if(existing){ existing.name = name; existing.formula = formula; existing.mw = mw; }
+    else { salts.push({ key, name, formula, mw }); }
+    refreshSaltOptions();
+    saltSel.value = key;
+    updateMW();
+    [...document.getElementsByName('compoundMode')].forEach(r=>{ if(r.value==='library') r.checked=true; });
+    libPicker.style.display='';
+    customBox.style.display='none';
+    save();
+  });
+
+  // Molarity calculator
+  const computeSel = $('#compute');
+  const massEl = $('#mass');
+  const volEl = $('#vol');
+  const molEl = $('#mol');
+  const outEl = $('#calcOut');
+  const metaEl = $('#calcMeta');
+  const errEl = $('#calcErr');
+  const okEl = $('#calcOk');
+
+  function parseNum(str){
+    if(typeof str!=='string') str=String(str==null?'':str);
+    str=str.trim(); if(str==='') return null;
+    const v = Number(str);
+    return isFinite(v)?v:null;
+  }
+
+  function activeMW(){
+    if(compoundMode()==='custom'){
+      const mw = computeCustomMW();
+      return mw;
+    }else{
+      return currentSalt().mw;
+    }
+  }
+  function activeLabel(){
+    if(compoundMode()==='custom'){
+      return (customName.value.trim()||'Custom') + ' (' + customFormula.value.trim() + ')';
+    }else{
+      const s = currentSalt(); return s.name + ' ('+s.formula+')';
+    }
+  }
+
+  function compute(){
+    if(modeSel.value!=='molarity') return;
+    errEl.style.display='none'; okEl.style.display='none';
+    const mw = activeMW();
+    if(!(mw>0)){ outEl.textContent='—'; metaEl.textContent='Select a compound or enter a valid formula.'; errEl.style.display='block'; return; }
+
+    const mass = parseNum(massEl.value);
+    const volmL = parseNum(volEl.value);
+    const molar = parseNum(molEl.value);
+
+    const mode = computeSel.value;
+
+    let provided = 0;
+    if(mass!=null) provided++;
+    if(volmL!=null) provided++;
+    if(molar!=null) provided++;
+
+    if(provided < 2){
+      outEl.textContent='—';
+      metaEl.textContent='Provide any two: mass (g), volume (mL), molarity (M).';
+      errEl.style.display='block';
+      return;
+    }
+
+    let result = null;
+    if(mode==='mass'){
+      if(molar==null || volmL==null){ errEl.style.display='block'; metaEl.textContent='Need volume & molarity.'; return; }
+      const V_L = volmL/1000.0;
+      result = molar * V_L * mw;
+      massEl.value = result.toFixed(4);
+      outEl.textContent = result.toFixed(4)+' g';
+      metaEl.textContent = `m = C·V·MW = ${molar} mol/L × ${(V_L).toFixed(4)} L × ${mw.toFixed(3)} g/mol`;
+    }else if(mode==='volume'){
+      if(mass==null || molar==null || molar===0){ errEl.style.display='block'; metaEl.textContent='Need mass & molarity (M>0).'; return; }
+      const V_L = mass / (mw * molar);
+      result = V_L * 1000.0;
+      volEl.value = result.toFixed(2);
+      outEl.textContent = result.toFixed(2)+' mL';
+      metaEl.textContent = `V = m/(MW·C) = ${mass} g / (${mw.toFixed(3)} g/mol × ${molar} mol/L)`;
+    }else{
+      if(mass==null || volmL==null || volmL===0){ errEl.style.display='block'; metaEl.textContent='Need mass & volume (mL>0).'; return; }
+      const V_L = volmL/1000.0;
+      result = (mass/mw)/V_L;
+      molEl.value = result.toFixed(5);
+      outEl.textContent = result.toFixed(5)+' M';
+      metaEl.textContent = `C = (m/MW)/V = (${mass} g / ${mw.toFixed(3)} g/mol) / ${(V_L).toFixed(4)} L`;
+    }
+    okEl.style.display='block';
+    save();
+  }
+
+  ['input','change'].forEach(ev=>{
+    massEl.addEventListener(ev, compute);
+    volEl.addEventListener(ev, compute);
+    molEl.addEventListener(ev, compute);
+    computeSel.addEventListener(ev, compute);
+  });
+
+  $('#addToReagents').onclick = ()=>{
+    const label = activeLabel();
+    const mass = parseNum(massEl.value);
+    const volmL = parseNum(volEl.value);
+    const molar = parseNum(molEl.value);
+    const parts = [];
+    if(mass!=null) parts.push(`${mass.toFixed(4)} g`);
+    if(volmL!=null) parts.push(`${volmL.toFixed(2)} mL solvent`);
+    if(molar!=null) parts.push(`${molar.toFixed(5)} M`);
+    const amountStr = parts.join(' · ');
+    addRow({ name: label, formula: (compoundMode()==='custom'? customFormula.value.trim() : currentSalt().formula), amount: amountStr });
+    save();
+  };
+
+  $('#clearCalc').onclick = ()=>{ massEl.value=''; volEl.value=''; molEl.value=''; outEl.textContent='—'; metaEl.textContent='—'; errEl.style.display='none'; okEl.style.display='none'; };
+
+  // Dilution calculator
+  const dCompute = $('#d_compute');
+  const C1 = $('#C1'); const V1 = $('#V1'); const C2 = $('#C2'); const V2 = $('#V2');
+  const dOut = $('#d_out'); const dMeta = $('#d_meta'); const dErr = $('#d_err'); const dOk = $('#d_ok');
+
+  function dParse(str){ return parseNum(str); }
+
+  function dilution(){
+    if(modeSel.value!=='dilution') return;
+    dErr.style.display='none'; dOk.style.display='none';
+    const want = dCompute.value;
+    const c1=dParse(C1.value), v1=dParse(V1.value), c2=dParse(C2.value), v2=dParse(V2.value);
+
+    let knowns = 0; if(c1!=null) knowns++; if(v1!=null) knowns++; if(c2!=null) knowns++; if(v2!=null) knowns++;
+    if(knowns !== 3){
+      dOut.textContent='—'; dMeta.textContent='Provide three knowns.'; dErr.style.display='block'; return;
+    }
+
+    let result=null, meta='';
+    if(want==='V1'){
+      if(c1==null || c2==null || v2==null || c1===0){ dErr.style.display='block'; dMeta.textContent='Need C₁, C₂, V₂ (C₁>0).'; return; }
+      result = (c2*v2)/c1; V1.value = result.toFixed(2); dOut.textContent = result.toFixed(2)+' mL';
+      meta = `V₁ = (C₂·V₂)/C₁ = ${c2}×${v2} / ${c1}`;
+    }else if(want==='C1'){
+      if(v1==null || c2==null || v2==null || v1===0){ dErr.style.display='block'; dMeta.textContent='Need V₁, C₂, V₂ (V₁>0).'; return; }
+      result = (c2*v2)/v1; C1.value = result.toFixed(6); dOut.textContent = result.toFixed(6)+' M';
+      meta = `C₁ = (C₂·V₂)/V₁ = ${c2}×${v2} / ${v1}`;
+    }else if(want==='V2'){
+      if(c1==null || v1==null || c2==null || c2===0){ dErr.style.display='block'; dMeta.textContent='Need C₁, V₁, C₂ (C₂>0).'; return; }
+      result = (c1*v1)/c2; V2.value = result.toFixed(2); dOut.textContent = result.toFixed(2)+' mL';
+      meta = `V₂ = (C₁·V₁)/C₂ = ${c1}×${v1} / ${c2}`;
+    }else{
+      if(c1==null || v1==null || v2==null || v2===0){ dErr.style.display='block'; dMeta.textContent='Need C₁, V₁, V₂ (V₂>0).'; return; }
+      result = (c1*v1)/v2; C2.value = result.toFixed(6); dOut.textContent = result.toFixed(6)+' M';
+      meta = `C₂ = (C₁·V₁)/V₂ = ${c1}×${v1} / ${v2}`;
+    }
+    dMeta.textContent = meta; dOk.style.display='block'; save();
+  }
+
+  ;['input','change'].forEach(ev=>{
+    dCompute.addEventListener(ev, dilution);
+    C1.addEventListener(ev, dilution);
+    V1.addEventListener(ev, dilution);
+    C2.addEventListener(ev, dilution);
+    V2.addEventListener(ev, dilution);
+  });
+
+  $('#d_addPlan').onclick = ()=>{
+    const c1=dParse(C1.value), v1=dParse(V1.value), c2=dParse(C2.value), v2=dParse(V2.value);
+    const parts=[];
+    if(c1!=null) parts.push(`C₁=${c1} M`);
+    if(v1!=null) parts.push(`V₁=${v1} mL`);
+    if(c2!=null) parts.push(`C₂=${c2} M`);
+    if(v2!=null) parts.push(`V₂=${v2} mL`);
+    const plan = parts.join(' ; ');
+    addRow({ name:'Dilution plan', formula:'C₁V₁=C₂V₂', amount: plan });
+    save();
+  };
+
+  $('#d_clear').onclick = ()=>{ C1.value=''; V1.value=''; C2.value=''; V2.value=''; dOut.textContent='—'; dMeta.textContent='—'; dErr.style.display='none'; dOk.style.display='none'; };
+
+  // Autosave
+  const KEY='lab_notebook_pwa_state_v8_custom';
+  function state(){
+    const reagents=[...chemBody.querySelectorAll('tr')].map(tr=>{
+      const ins=tr.querySelectorAll('td input');
+      return { name:ins[0]?.value||'', formula:ins[1]?.value||'', amount:ins[2]?.value||'' };
+    });
+    return {
+      title: $('#title').value, datetime: $('#datetime').value,
+      description: $('#description').value, observations: $('#observations').value,
+      reagents,
+      mode: modeSel.value,
+      compoundMode: ([...document.getElementsByName('compoundMode')].find(r=>r.checked)?.value || 'library'),
+      custom: { name: customName.value, formula: customFormula.value, override: overrideMW.checked, overrideVal: overrideMWVal.value },
+      calc: { salt: document.querySelector('#salt').value, compute: document.querySelector('#compute').value,
+        mass: document.querySelector('#mass').value, vol: document.querySelector('#vol').value, mol: document.querySelector('#mol').value },
+      dilution: { d_compute: document.querySelector('#d_compute').value, C1: document.querySelector('#C1').value, V1: document.querySelector('#V1').value, C2: document.querySelector('#C2').value, V2: document.querySelector('#V2').value }
+    };
+  }
+  function apply(st){
+    $('#title').value = st.title||'';
+    $('#datetime').value = st.datetime||$('#datetime').value;
+    $('#description').value = st.description||'';
+    $('#observations').value = st.observations||'';
+    chemBody.innerHTML='';
+    (st.reagents||[]).forEach(addRow);
+    if((st.reagents||[]).length===0) addRow();
+
+    modeSel.value = st.mode||'molarity';
+    molarityBox.style.display = (modeSel.value==='molarity') ? '' : 'none';
+    dilutionBox.style.display = (modeSel.value==='dilution') ? '' : 'none';
+
+    const cm = st.compoundMode||'library';
+    [...document.getElementsByName('compoundMode')].forEach(r=>r.checked = (r.value===cm));
+    libPicker.style.display = (cm==='library')?'':'none';
+    customBox.style.display = (cm==='custom')?'':'none';
+
+    if(st.custom){
+      customName.value = st.custom.name||'';
+      customFormula.value = st.custom.formula||'';
+      overrideMW.checked = !!st.custom.override;
+      overrideMWVal.disabled = !overrideMW.checked;
+      overrideMWVal.value = st.custom.overrideVal||'';
+      computeCustomMW();
+    }
+
+    if(st.calc){
+      document.querySelector('#salt').value = st.calc.salt||document.querySelector('#salt').value; updateMW();
+      document.querySelector('#compute').value = st.calc.compute||'mass';
+      document.querySelector('#mass').value = st.calc.mass||'';
+      document.querySelector('#vol').value = st.calc.vol||'';
+      document.querySelector('#mol').value = st.calc.mol||'';
+    }
+
+    if(st.dilution){
+      document.querySelector('#d_compute').value = st.dilution.d_compute||'V1';
+      document.querySelector('#C1').value = st.dilution.C1||'';
+      document.querySelector('#V1').value = st.dilution.V1||'';
+      document.querySelector('#C2').value = st.dilution.C2||'';
+      document.querySelector('#V2').value = st.dilution.V2||'';
+    }
+  }
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state())); const ss=$('#saveStatus'); ss.textContent='Saved'; setTimeout(()=>ss.textContent='Auto‑save: On',800);}catch(e){} }
+  ['title','datetime','description','observations'].forEach(id=>{ $('#'+id).addEventListener('input', save); });
+  chemBody.addEventListener('input', save);
+
+  try{ const prev = JSON.parse(localStorage.getItem(KEY)||'null'); if(prev) apply(prev); else addRow(); }catch(e){ addRow(); }
+
+})();
+</script>
+</body>
+</html>
